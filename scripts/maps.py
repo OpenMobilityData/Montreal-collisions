@@ -57,7 +57,7 @@ TEXT = {'en': dict(title_sev='Police-reported collisions by severity', title_hea
                    title_fatal={'bike': 'Collisions in which a cyclist was killed', 'ped': 'Collisions in which a pedestrian was killed', 'vru': 'Collisions in which a cyclist or a pedestrian was killed'},
                    title_corr={'bike': 'Collisions involving a bicycle on rue de Terrebonne', 'ped': 'Collisions with a pedestrian victim on rue de Terrebonne', 'vru': 'Collisions involving a bicycle or a pedestrian victim on rue de Terrebonne'},
                    corr_sel='within 25 m of the lane axis or with Terrebonne in the street fields; label = date',
-                   fatal_key='by date; colour = the other vehicle', fatal_csv='the list, by date, is in derived/tables/{}_fatalities_2012-2021.csv',
+                   fatal_key='numbers on the map = order by date, as in this list; colour = the other vehicle; a thin line joins a number moved away from its marker', fatal_num='numbers: order by date (list below)', fatal_csv='the list, by date, is in derived/tables/{}_fatalities_2012-2021.csv',
                    total='total', area='area', scale='1 km', corridor_note='within 25 m of the lane axis',
                    source='Source: Ville de Montréal, open data « Collisions routières » (SPVM reports), CC BY 4.0. Basemap',
                    mode='road users involved (shape)', severity='severity (colour, size)', severity_only='severity (colour)',
@@ -68,7 +68,7 @@ TEXT = {'en': dict(title_sev='Police-reported collisions by severity', title_hea
                    title_fatal={'bike': 'Collisions où un ou une cycliste a été tué(e)', 'ped': 'Collisions où un piéton ou une piétonne a été tué(e)', 'vru': 'Collisions où un ou une cycliste ou un piéton ou une piétonne a été tué(e)'},
                    title_corr={'bike': 'Collisions impliquant une bicyclette sur la rue de Terrebonne', 'ped': 'Collisions avec victime piétonne sur la rue de Terrebonne', 'vru': 'Collisions impliquant une bicyclette ou une victime piétonne sur la rue de Terrebonne'},
                    corr_sel='à 25 m ou moins de l’axe de la piste ou avec Terrebonne dans les champs de rue ; étiquette = date',
-                   fatal_key='par date ; couleur = l’autre véhicule', fatal_csv='la liste, par date, est dans derived/tables/{}_fatalities_2012-2021.csv',
+                   fatal_key='numéros sur la carte = ordre chronologique, comme dans cette liste ; couleur = l’autre véhicule ; un trait fin relie un numéro éloigné de son marqueur', fatal_num='numéros : par date (liste ci-dessous)', fatal_csv='la liste, par date, est dans derived/tables/{}_fatalities_2012-2021.csv',
                    total='total', area='superficie', scale='1 km', corridor_note='à 25 m ou moins de l’axe de la piste',
                    source='Source : Ville de Montréal, données ouvertes « Collisions routières » (rapports du SPVM), CC BY 4.0. Fond de carte',
                    mode='usagers impliqués (forme)', severity='gravité (couleur, taille)', severity_only='gravité (couleur)',
@@ -99,8 +99,9 @@ def valid(extent, view):
     return True
 
 
-def place_labels(ax, fig, X, Y, texts, fontsize, dx=5, dy=4):
-    """Annotate points, pushing a label down in 11-pt steps while it would overlap one already placed (greedy, in pixels)."""
+def place_labels(ax, fig, X, Y, texts, fontsize, dx=5, dy=4, leaders=False):
+    """Annotate points, pushing a label down in 11-pt steps while it would overlap one already placed (greedy, in pixels).
+    With leaders=True a label moved away from its point is joined to it by a thin line."""
     fig.canvas.draw()
     placed = []
     k = fig.dpi / 72
@@ -114,8 +115,9 @@ def place_labels(ax, fig, X, Y, texts, fontsize, dx=5, dy=4):
                 break
             off += 11
         placed.append((x0, y0, w, h))
+        line = dict(arrowstyle='-', color='#c3c2b7', lw=0.7, shrinkA=0, shrinkB=4) if leaders and off else None
         ax.annotate(t, (x, y), xytext=(dx, dy - off), textcoords='offset points', color='#f0efec', fontsize=fontsize, zorder=5,
-                    bbox=dict(boxstyle='round,pad=0.12', fc='#1a1a19', ec='none', alpha=0.75))
+                    bbox=dict(boxstyle='round,pad=0.12', fc='#1a1a19', ec='none', alpha=0.75), arrowprops=line)
 
 
 def spread(X, Y, step, rank=None):
@@ -255,12 +257,15 @@ def draw(d, extent, view, lang):
                 ax.scatter(SX[m], SY[m], s=(7 if k == 'car' else 18) * scale_pts, c=VEH[k], marker='o', linewidths=0, alpha=0.8, zorder=2 if k == 'car' else 3, rasterized=True)
         for k in ['car', 'heavy', 'bus', 'other']:
             handles.append(Line2D([], [], marker='o', color='none', markerfacecolor=VEH[k], markeredgecolor='#1a1a19' if fatal else 'none', markersize=8 if fatal else 7, label=f"{VEH_LABEL[lang][k]}: {fmt(counts[k], lang)}"))
+        if fatal and numbered:
+            handles.append(Line2D([], [], color='none', label=' '))
+            handles.append(Line2D([], [], color='none', label=T['fatal_num']))
         if fatal:
             rows = fatal_key_rows(s)
             TABLES.mkdir(parents=True, exist_ok=True)
             pd.DataFrame([dict(n=i, date=a, street=b, near=c, civic=e, other_vehicle=v) for i, ((a, b, c, e), v) in enumerate(zip(rows, cls), 1)]).to_csv(TABLES / f'{mode}_fatalities_2012-2021.csv', index=False)
             if numbered:
-                place_labels(ax, fig, X, Y, [str(i) for i in range(1, len(X) + 1)], 7.5)
+                place_labels(ax, fig, X, Y, [str(i) for i in range(1, len(X) + 1)], 7.5, leaders=True)
                 key = [f"{i}. {a}  {b}" + (f" / {c}" if c else '') for i, (a, b, c, e) in enumerate(rows, 1)]
                 fig.text(0.03, (1.0 + keyh) / H, T['fatal_key'], color='#f0efec', fontsize=8.5, va='top')
                 per = math.ceil(len(key) / 3)
